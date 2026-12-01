@@ -81,13 +81,13 @@ def build_config_payload(cfg) -> dict:
         "assist_asr_interrupt_running": bool(getattr(cfg, "assist_asr_interrupt_running", True)),
         "assist_high_churn_short_answer": bool(getattr(cfg, "assist_high_churn_short_answer", False)),
         "assist_realtime_max_tokens": max(
-            256, min(4096, int(getattr(cfg, "assist_realtime_max_tokens", 720) or 720))
+            256, min(4096, int(getattr(cfg, "assist_realtime_max_tokens", 1200) or 1200))
         ),
         "assist_realtime_high_churn_max_tokens": max(
             128,
             min(
-                max(256, min(4096, int(getattr(cfg, "assist_realtime_max_tokens", 720) or 720))),
-                int(getattr(cfg, "assist_realtime_high_churn_max_tokens", 320) or 320),
+                max(256, min(4096, int(getattr(cfg, "assist_realtime_max_tokens", 1200) or 1200))),
+                int(getattr(cfg, "assist_realtime_high_churn_max_tokens", 800) or 800),
             ),
         ),
         "assist_stop_answer_wait_sec": max(

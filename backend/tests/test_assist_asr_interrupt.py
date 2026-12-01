@@ -281,7 +281,9 @@ def test_build_system_prompt_includes_high_churn_short_answer_instructions():
 
     assert "高 churn 模式" not in normal
     assert "高 churn 模式" in short
-    assert "80-180" in short
+    assert "80-180" not in short
+    assert "## 面试直接表达话术" in short
+    assert "## 详细解析内容" in short
     assert "输入判定三档 ladder" in normal
     assert "输入判定三档 ladder" in short
     assert "追问连贯规则" in short

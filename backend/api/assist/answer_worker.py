@@ -631,9 +631,9 @@ def _max_tokens_for_prompt(
     base_limit = max(1, int(getattr(cfg, "max_tokens", 4096) or 4096))
     if prompt_mode == PROMPT_MODE_ASR_REALTIME:
         cap = (
-            int(getattr(cfg, "assist_realtime_high_churn_max_tokens", 420) or 420)
+            int(getattr(cfg, "assist_realtime_high_churn_max_tokens", 800) or 800)
             if high_churn_short_answer
-            else int(getattr(cfg, "assist_realtime_max_tokens", 900) or 900)
+            else int(getattr(cfg, "assist_realtime_max_tokens", 1200) or 1200)
         )
         return max(1, min(base_limit, cap))
     return base_limit

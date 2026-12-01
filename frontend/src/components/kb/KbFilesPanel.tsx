@@ -271,7 +271,7 @@ export default function KbFilesPanel({ onChanged }: Props) {
             {dragOver ? '松开以上传' : '把笔记拖到这里'}
           </div>
           <div className="text-[11px] text-text-muted mb-4">
-            或点击选择 · 答题时会以 <span className="text-amber-400/90 font-medium">[角标]</span> 引用并显示来源
+            或点击选择 · 答题时会自动参考笔记，来源默认折叠，可展开核对
           </div>
           <div className="flex items-center justify-center gap-1.5 flex-wrap">
             {['.md', '.txt', '.log', '.docx', '.pdf'].map((ext) => (

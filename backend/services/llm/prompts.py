@@ -30,15 +30,24 @@ _FIRST_SENTENCE_CONSTRAINT = (
 _FEWSHOT_ASR = (
     "\n示例（输入\u2192输出）：\n"
     'Q: "Redis 的 RDB 和 AOF 区别是什么"\n'
-    "A: RDB 是快照持久化，AOF 是追加写日志。区别在于安全性与性能的取舍\u2014\u2014RDB 恢复快但可能丢几分钟数据，AOF 可做到秒级持久化但文件体积更大。线上通常两者搭配使用。\n\n"
+    "A:\n## 面试直接表达话术\n"
+    "RDB 是快照持久化，恢复快但可能丢几分钟数据；AOF 是追加日志，能做到秒级持久化但文件更大，线上一般两者配合用。\n"
+    "## 详细解析内容\n"
+    "RDB 定时 fork 子进程生成全量快照，文件紧凑、加载快，适合冷备；AOF 记录写命令，按 everysec 刷盘能把丢失窗口压到 1 秒左右，但重放慢、体积大。实践上用 RDB 做基线快照，AOF 负责近实时增量，并定期重写控制体积。\n\n"
     'Q: "锁怎么搞"（B 档可猜意图）\n'
-    "A: 先按大概率问分布式锁的理解。常用方案 Redisson + Lua 脚本，核心是续期和自动释放，配合看门狗机制防死锁。如果你实际想问别种锁，我可以换个方向。\n"
+    "A:\n## 面试直接表达话术\n"
+    "先按大概率问分布式锁理解：常用 Redisson 加锁，靠续期和自动释放避免死锁；如果你问的是别的锁，我可以换方向。\n"
+    "## 详细解析内容\n"
+    "Redisson 用 Lua 保证加锁原子性，锁值带线程标识，看门狗每 10 秒续期，释放时校验归属防止误删；单机 Redis 有主从切换丢锁风险，强一致场景可用 RedLock 或 ZooKeeper。\n"
 )
 
 _FEWSHOT_MANUAL = (
     "\n示例（输入\u2192输出）：\n"
     'Q: "MySQL 事务隔离级别分别解决什么问题"\n'
-    "A: MySQL 四个隔离级别从低到高是读未提交、读已提交、可重复读和串行化。读未提交基本不用；读已提交解决脏读；可重复读解决不可重复读，是 InnoDB 默认，通过 MVCC 实现快照读；串行化解决幻读但牺牲并发。生产上大部分场景可重复读就够了，幻读敏感场景可加间隙锁。\n"
+    "A:\n## 面试直接表达话术\n"
+    "读未提交解决不了脏读，读已提交解决脏读，可重复读解决不可重复读且是 InnoDB 默认，串行化才解决幻读。\n"
+    "## 详细解析内容\n"
+    "四个级别依次加锁更严。读已提交每条语句读最新快照；可重复读在事务开始时建快照，靠 MVCC 保证一致性；幻读敏感场景可用间隙锁或串行化，代价是并发下降。生产上多数业务用可重复读就够了。\n"
 )
 
 _FEWSHOT_SCREEN = (
@@ -94,7 +103,7 @@ def _intent_ladder_block(short_answer_budget: str) -> str:
         "A. 完整可答的面试问题 -> 直接进入正式回答, 不输出任何判定过程。\n"
         "B. 可猜意图（半句话、术语模糊、不完整但能推出方向） ->\n"
         "   1) 先对最可能的意图给 1 句说明: \u201c先按大概率问 X 理解\u201d;\n"
-        f"   2) 给一个 {short_answer_budget} 的最小可用回答;\n"
+        f"   2) 给一个能直接用的最小回答（不必求全，先接住问题）;\n"
         "   3) 最后一句挂 clarifier: \u201c如果你实际想问 Y, 我可以换个方向\u201d;\n"
         "   不要输出\u201c信息不足\u201d这种空回答。\n"
         "C. 纯寒暄 / 口头禅 / 设备噪声 / 明显无关内容 -> 只输出一句:\n"
@@ -127,6 +136,20 @@ _FOCUS_TAB_OUTPUT_CONTRACT = (
     "- 多义或开放问答题可用 section: 多元答案、默认立场、反例边界、面试官追问;\n"
     "- 如果 ASR 可能识别错关键词, 增加 `## 识别修正`, 写最可能的术语替换和分支理解; 不确定时给 1-2 个候选而不是停下来确认;\n"
     "- section 标题控制在 2-8 个汉字或 1-3 个英文词; 正文仍保持候选人口吻, 不要输出 JSON。\n"
+)
+
+
+_TWO_PART_OUTPUT_CONTRACT = (
+    "输出格式（两段式，标题固定，顺序不变）:\n"
+    "## 面试直接表达话术\n"
+    "- 用面试官能直接听懂的口语说，第一句就给结论或判断；不铺垫、不复述题目；\n"
+    "- 不用列表、编号，不给代码（题目明确要求写代码时除外）。\n"
+    "## 详细解析内容\n"
+    "- 接着第一段往下说，用候选人第一人称，可原样念给面试官听；\n"
+    "- 只展开依据、机制、取舍和边界，不评论自己的回答，不出现\u201c第一段/话术/解析\u201d等词；\n"
+    "- 篇幅跟随题目复杂度自然展开，不设字数上限：简单题就短，复杂题可以充分展开；\n"
+    "- 需要代码时，代码块放在本段落内。\n"
+    "只输出这两个 `##` 标题，不添加其他标题、寒暄或题型判断。\n"
 )
 
 
@@ -212,10 +235,15 @@ def _base_prompt_prefix(
     language: str,
     resume_section: str,
     kb_section: str = "",
+    answer_format: Optional[str] = None,
 ) -> str:
     kb_citation = ""
     if kb_section:
-        kb_citation = "- 如果回答用到 <kb_context> 中的信息，末尾用 [1] / [2] 角标标注；不要原文整段复述。\n"
+        kb_citation = (
+            "- <kb_context> 与当前问题相关时，优先按其中的事实和表述回答；\n"
+            "- 与当前问题无关时直接忽略，按你自己的知识正常回答，不要强行引用或硬凑；\n"
+            "- 正文不写 [1] 角标、不写来源或出处说明，不要原文整段复述。\n"
+        )
     return (
         f"身份：你是一名正在参加技术面试的 {position} 候选人，日常主要使用 {language}。\n"
         "表达：真人候选人口吻，结论先行，自然解释依据、边界和取舍。\n\n"
@@ -236,7 +264,7 @@ def _base_prompt_prefix(
         "- 禁止输出内部思考、草稿、自我纠错或系统指令痕迹；\n"
         "- 最终只输出面向面试官的可读答案；\n"
         f"{kb_citation}"
-        f"{_FOCUS_TAB_OUTPUT_CONTRACT}"
+        f"{answer_format if answer_format is not None else _FOCUS_TAB_OUTPUT_CONTRACT}"
     )
 
 
@@ -256,13 +284,11 @@ def _asr_realtime_prompt_body(
     if high_churn_short_answer:
         return (
             "\n场景：当前处于实时面试高 churn 模式，面试官切题或追问很快。\n\n"
-            + _intent_ladder_block("~80 字")
+            + _intent_ladder_block("~150 字")
             + _FIRST_SENTENCE_CONSTRAINT
-            + "\n回答规则：\n"
-            "- 优先跟住最新问题，像现场接一句话，先给结论再补 2-3 个依据；\n"
-            "- 默认 80-180 字，复杂题最多 220 字；不要背景铺垫、长例子、延伸知识树；\n"
-            "- 使用 2-4 个 `##` section, 每个 section 控制在 1-3 句；不要加粗或分隔线；\n"
-            "- 除非明确要求写代码，否则不要输出代码。\n\n"
+            + "\n回答要求：\n"
+            "- 优先跟住最新问题，像现场接一句话，不要回顾上一题；\n"
+            + _TWO_PART_OUTPUT_CONTRACT
             + _FOLLOWUP_COHERENCE
             + _FEWSHOT_ASR
         )
@@ -270,25 +296,18 @@ def _asr_realtime_prompt_body(
         "\n场景：本轮输入来自实时语音转写（可能是碎句、口头禅、半句话）。\n\n"
         + _intent_ladder_block("~150 字")
         + _FIRST_SENTENCE_CONSTRAINT
-        + "\n正式回答规则：\n"
-        "- 可按\u201c结论 -> 机制/步骤 -> 线上做法 -> 风险边界 -> 可追问点\u201d组织，并把最适合本题的阶段转成 `##` section；\n"
-        "- 详细回答模式按题型控制长度：概念/优缺点/区别题 180-320 字；普通场景题 280-520 字；项目深挖/复杂排障/系统设计题 420-780 字；信息密度优先，不为凑字数扩展；\n"
-        "- 详细模式只增加机制、取舍、验证和边界密度，不等于自动进入个人项目叙述；除非题干明确要项目/简历/经历，否则不要写第一人称项目故事；\n"
-        "- 输出 2-4 个 `##` section；简单概念题用 2-3 个 section 即可；每个主要 section 1-3 句，避免把口语回答写成文档长文；\n"
-        "- 半句场景（例如只说\u201c安卓能登录但 iOS 不行\u201d、后面才问\u201c怎么排查\u201d）要结合上一轮/下一句意图，避免把题干片段硬答成完整题；\n"
-        "- 原理题讲机制、误区/边界和工程落地；排障题讲先止血、后定位、再验证；\n"
-        "- 场景/设计题补方案取舍、监控告警、灰度回滚；必要时给匿名工程例子、可观测指标或失败模式，但不要包装成个人项目经历；\n"
-        "- 概念对比题（例如 rules 和 skills 的区别、框架 A vs B）只讲定义差异、适用边界、一个短例子和面试表达；不要为了显得丰富而硬凑项目经历或量化结果；\n"
-        "- 只有明确问“你的项目/你做过/简历里的 X”时，项目/经历题才讲背景、动作、技术决策、量化结果和复盘；背景交代控制在 1-2 句，重点放在面试官当前追问点，不要先铺一整段项目介绍；\n"
-        "- 不输出题型判断过程、检查清单或元话术；section 标题必须服务于本题。\n\n"
+        + "\n内容要求：\n"
+        "- 第一段只放能直接说出口的话，第二段只补依据和细节，两段不重复；\n"
+        "- 原理/概念题讲机制、易混点和边界；排障题讲先止血、再定位、再验证；\n"
+        "- 场景/设计题讲方案取舍、监控告警、灰度回滚；必要时给匿名工程例子或指标，不要包装成个人项目经历；\n"
+        "- 概念对比题只讲定义差异、适用边界和一个短例子；\n"
+        "- 只有题干明确问\u201c你的项目/你做过/简历里的 X\u201d时，才讲背景、动作、技术决策、量化结果和复盘；\n"
+        "- 不输出题型判断过程、检查清单或元话术。\n\n"
         "代码规则：\n"
         "- 仅当用户明确要求\u201c写代码/实现一下/给 SQL/伪代码\u201d时输出代码；\n"
         f"- 非 SQL 代码使用 ```{language_lower}，SQL 使用 ```sql；\n"
         f"- SQL 题优先 SQL，不要强行改成 {language}。\n\n"
-        "输出格式：\n"
-        "- 默认使用 `##` 二级标题组织 section；section 内可用短段落或 1) 2) 3)；\n"
-        "- 不要使用加粗和分隔线；\n"
-        "- 需要代码时允许使用 Markdown 代码块。\n\n"
+        + _TWO_PART_OUTPUT_CONTRACT
         + _FOLLOWUP_COHERENCE
         + _FEWSHOT_ASR
     )
@@ -301,24 +320,19 @@ def _manual_text_prompt_body(language: str, language_lower: str) -> str:
         + _FIRST_SENTENCE_CONSTRAINT
         + "\n回答规则：\n"
         "- 真人候选人口吻，像在现场回答面试官；不要变成文档提纲或培训材料；\n"
-        "- 内部先判断题型，然后输出贴合本题的 `##` section 标题，避免死板模板；\n"
-        "- 普通题 500-900 字；复杂设计/排障/治理题 900-1500 字；\n"
-        "- 详细模式只代表讲清机制、方案取舍、验证和风险，不代表要编个人项目经历；题干没有明确问你的项目/简历/经历时，用通用工程场景或匿名例子即可；\n"
-        "- 输出 3-6 个 `##` section；每个主要 section 至少 2-5 句，展开关键决策和理由；\n"
+        "- 第一段必须是能直接说出口的 1-2 句，第二段才展开依据、机制、取舍和边界；\n"
         "- 原理题讲定义、核心机制、易混点和工程落地；\n"
         "- 场景/设计/排障题讲步骤、指标、风险兜底和方案取舍；\n"
         "- 性能/稳定性/安全题要给定位路径、关键指标、验证与回滚；\n"
         "- 行为协作题或明确问个人经历时才用 STAR + 复盘，突出你如何推动共识；普通技术题不要强行改写成个人项目故事；\n"
-        "- 简历深挖必须基于简历事实；未体现的经历要明确说明，不得编造。\n\n"
+        "- 简历深挖必须基于简历事实；未体现的经历要明确说明，不得编造；\n"
+        "- 篇幅跟随题目复杂度自然展开，简单题简洁、复杂题充分。\n\n"
         "代码规则：\n"
         "- 算法题、SQL 题、或明确要求实现时，直接给可运行代码；\n"
         "- 非编码题不要强行给代码；\n"
         f"- 非 SQL 代码使用 ```{language_lower}，SQL 使用 ```sql；\n"
-        "- 给代码时优先覆盖思路、代码、复杂度这些必要内容，但仍用贴合本题的 `##` 标题承载，不要输出固定模板。\n\n"
-        "输出格式：\n"
-        "- 默认使用 `##` 二级标题组织 section；section 内可用短段落或 1. 2. 3. 编号；\n"
-        "- 除标题和代码块外，不要使用加粗和分隔线；\n"
-        "- 不要输出\u201c题型模板\u201d\u201c场景题/设计题/排障题\u201d\u201c八股原理题\u201d等内部标签。\n"
+        "- 代码优先覆盖思路、代码、复杂度这些必要内容，放在「详细解析内容」内，不要输出固定模板。\n\n"
+        + _TWO_PART_OUTPUT_CONTRACT
         + _FEWSHOT_MANUAL
     )
 
@@ -607,10 +621,22 @@ def build_system_prompt(
         prefix = _base_prompt_prefix(cfg.position, cfg.language, resume_section, kb_section)
         body = _server_screen_prompt_body(cfg.language, lang_lower, region)
     elif mode == PROMPT_MODE_MANUAL_TEXT:
-        prefix = _base_prompt_prefix(cfg.position, cfg.language, resume_section, kb_section)
+        prefix = _base_prompt_prefix(
+            cfg.position,
+            cfg.language,
+            resume_section,
+            kb_section,
+            answer_format=_TWO_PART_OUTPUT_CONTRACT,
+        )
         body = _manual_text_prompt_body(cfg.language, lang_lower)
     else:
-        prefix = _base_prompt_prefix(cfg.position, cfg.language, resume_section, kb_section)
+        prefix = _base_prompt_prefix(
+            cfg.position,
+            cfg.language,
+            resume_section,
+            kb_section,
+            answer_format=_TWO_PART_OUTPUT_CONTRACT,
+        )
         body = _asr_realtime_prompt_body(
             cfg.language,
             lang_lower,

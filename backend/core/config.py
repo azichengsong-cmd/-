@@ -198,9 +198,9 @@ class AppConfig(BaseModel):
     # 实时辅助：高 churn 场景下自动切短答，优先跟住最新问题
     assist_high_churn_short_answer: bool = False
     # 实时语音问答默认输出 token 上限，避免首题展开过长拖慢后续题。
-    assist_realtime_max_tokens: int = 720
+    assist_realtime_max_tokens: int = 1200
     # 高 churn 短答模式的更严格 token 上限。
-    assist_realtime_high_churn_max_tokens: int = 320
+    assist_realtime_high_churn_max_tokens: int = 800
     # stop 时等待 answer worker 收尾的最长时间；压测 interviewer 转写链路时可设为 0。
     assist_stop_answer_wait_sec: float = 3.0
     # stop 时等待面试官 ASR segment worker 清空队列的最长时间；本地 Whisper 需要更宽裕。
@@ -280,10 +280,10 @@ class AppConfig(BaseModel):
         self.candidate_context_wait_ms = max(0, min(2000, int(self.candidate_context_wait_ms or 0)))
         self.candidate_context_max_chars = max(100, min(4000, int(self.candidate_context_max_chars or 900)))
         self.candidate_context_min_chars = max(1, min(100, int(self.candidate_context_min_chars or 6)))
-        self.assist_realtime_max_tokens = max(256, min(4096, int(self.assist_realtime_max_tokens or 720)))
+        self.assist_realtime_max_tokens = max(256, min(4096, int(self.assist_realtime_max_tokens or 1200)))
         self.assist_realtime_high_churn_max_tokens = max(
             128,
-            min(self.assist_realtime_max_tokens, int(self.assist_realtime_high_churn_max_tokens or 320)),
+            min(self.assist_realtime_max_tokens, int(self.assist_realtime_high_churn_max_tokens or 800)),
         )
         self.candidate_streaming_asr_interval_ms = max(800, min(5000, int(self.candidate_streaming_asr_interval_ms or 1500)))
         self.candidate_mic_compatibility_mode = bool(self.candidate_mic_compatibility_mode)
@@ -406,9 +406,10 @@ def _save_config(cfg: AppConfig) -> bool:
 POSITION_OPTIONS = [
     "前端开发", "后端开发", "全栈开发", "算法工程师", "测试开发",
     "机器学习工程师", "数据开发", "DBA", "产品经理", "项目经理",
+    "嵌入式开发",
 ]
 LANGUAGE_OPTIONS = [
-    "Python", "Java", "C++", "JavaScript", "TypeScript",
+    "Python", "Java", "C", "C++", "JavaScript", "TypeScript",
     "Go", "SQL",
 ]
 WHISPER_MODEL_OPTIONS = ["tiny", "base", "small", "medium", "large-v3"]

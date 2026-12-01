@@ -573,7 +573,7 @@ export default function PreferencesTab({ variant = 'main' }: { variant?: 'main' 
       >
         <Field
           label="主流程引用本地笔记"
-          hint="开启后 LLM 会在回答前从本地知识库检索相关内容并以 [角标] 引用; 关闭仅 Drawer 内手动测试可用"
+          hint="开启后答题前会从本地知识库检索并融入回答；引用来源默认折叠，不干扰看答案"
         >
           <Toggle
             checked={config?.kb_enabled ?? false}
