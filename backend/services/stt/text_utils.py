@@ -629,7 +629,10 @@ def build_asr_question_group_text(texts: list[str], max_items: int = 4) -> str:
         items = [items[0], *items[-(max_items - 1):]]
     followups = "\n".join(f"{idx}. {item}" for idx, item in enumerate(items[1:], start=1))
     return (
-        "以下内容来自同一轮实时面试中的连续追问，请合并理解，优先回答最后一个追问，并兼顾前文上下文。\n\n"
+        "以下内容来自同一轮实时面试中的连续追问。\n"
+        "如果各段属于同一主题，请合并理解并优先回答最后一个追问；\n"
+        "如果后一段明显换了主题（例如从 I2C 跳到 OTA、从项目跳到八股），"
+        "把它当成新问题，只回答最后一段的主题，不要回答前面的旧问题。\n\n"
         f"主问题：{items[0]}\n\n"
         f"连续追问：\n{followups}"
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -51,6 +52,11 @@ class AssistAsrStateMachine:
         self.merge_mono_first: Optional[float] = None
         self.merge_mono_last: Optional[float] = None
         self.pending_group: Optional[PendingASRGroup] = None
+        # 上一题文本：长问题被 VAD 切成多段时，后续片段可续接成同一题
+        self.last_question_text: str = ""
+        self.last_question_utts: list[str] = []
+        self.last_question_mono: float = 0.0
+        self.last_question_source: str = ""
 
     def reset_merge_buffer(self):
         self.merge_parts = []
@@ -59,6 +65,9 @@ class AssistAsrStateMachine:
 
     def reset_pending_group(self):
         self.pending_group = None
+        self.last_question_text = ""
+        self.last_question_utts = []
+        self.last_question_mono = 0.0
 
     def flush_question_group_now(self, cfg, session) -> None:
         group = self.pending_group
@@ -74,6 +83,20 @@ class AssistAsrStateMachine:
         if not question_text:
             return
         now_mono = self.clock()
+        utterances = list(group.utterances)
+        # 长问题续接：面试官一句话被 VAD 切成多段时，把后续短片段拼回上一题，
+        # 避免最后只回答没有信息量的尾段。
+        if (
+            self.last_question_text
+            and (now_mono - self.last_question_mono) <= _ASR_FOLLOWUP_JOIN_GAP
+            and _should_join_previous_question(question_text)
+        ):
+            question_text = self.last_question_text + question_text
+            utterances = self.last_question_utts + utterances
+        self.last_question_text = question_text
+        self.last_question_utts = utterances
+        self.last_question_mono = now_mono
+        self.last_question_source = group.source
         high_churn_short = self.is_high_churn_submission(cfg, now_mono)
         turn_id = self.begin_asr_turn()
         self.record_asr_turn(now_mono)
@@ -91,7 +114,7 @@ class AssistAsrStateMachine:
                 {
                     "origin": "asr",
                     "asr_turn_id": turn_id,
-                    "utterances": list(group.utterances),
+                    "utterances": list(utterances),
                     "high_churn_short_answer": high_churn_short,
                     "dispatch_after_mono": now_mono + _asr_late_constraint_grace_sec(cfg),
                     "asr_tail_grace_until_mono": now_mono + _asr_late_constraint_grace_sec(cfg),
@@ -106,17 +129,26 @@ class AssistAsrStateMachine:
         confirm = _asr_confirm_window_sec(cfg)
         fast_confirm = _asr_fast_confirm_sec(cfg)
         max_wait = _asr_group_max_wait_sec(cfg)
-        if group.has_promote and len(group.utterances) == 1:
+        single = len(group.utterances) == 1
+        if group.has_promote and single:
             max_wait = max(max_wait, fast_confirm + confirm)
+        elif group.has_promote:
+            # 多段问句：放宽强制等待，让后续片段有机会合并进来
+            max_wait = max(max_wait, _ASR_MULTI_FOLLOWUP_WAIT + _ASR_FOLLOWUP_JOIN_GAP)
+        elif single:
+            # 单条陈述往往是长问题被切开的半句，挂起等后续片段再合并
+            max_wait = max(max_wait, _ASR_STATEMENT_HOLD_SEC)
         since_last = now_mono - group.last_mono
         age = now_mono - group.first_mono
         if force or age >= max_wait:
             self.flush_question_group_now(cfg, session)
-        elif group.has_promote and len(group.utterances) == 1 and since_last >= fast_confirm:
+        elif group.has_promote and single and since_last >= fast_confirm:
             self.flush_question_group_now(cfg, session)
-        elif group.has_promote and since_last >= confirm:
+        elif group.has_promote and not single and since_last >= max(confirm, _ASR_MULTI_FOLLOWUP_WAIT):
             self.flush_question_group_now(cfg, session)
-        elif not group.has_promote and since_last >= confirm * 2:
+        elif not group.has_promote and single and since_last >= _ASR_STATEMENT_HOLD_SEC:
+            self.flush_question_group_now(cfg, session)
+        elif not group.has_promote and not single and since_last >= confirm * 2:
             self.flush_question_group_now(cfg, session)
 
     def handle_auto_detect_asr_text(self, cfg, session, pub: str, source: str, now_mono: float) -> None:
@@ -142,6 +174,16 @@ class AssistAsrStateMachine:
             self.pending_group.last_mono = now_mono
             self.pending_group.source = source
             return
+        if (
+            self.pending_group is not None
+            and self.pending_group.has_promote
+            and _is_new_question_fragment(cleaned)
+        ):
+            # 以“讲一讲/说一下/介绍一下”开头的是明确的新问题，先把上一题结掉，
+            # 避免把两个主题拼在一起导致答错主题。
+            self.flush_question_group_now(cfg, session)
+            self.last_question_text = ""
+            self.last_question_utts = []
         self.try_flush_question_group(cfg, session, now_mono, False)
         if kind == "ignore" and self.pending_group is None:
             return
@@ -228,6 +270,47 @@ class AssistAsrStateMachine:
             self.flush_merge_buffer_now(cfg, session)
         else:
             self.try_flush_merge_buffer(cfg, session, now_mono, False)
+
+
+_ASR_FOLLOWUP_JOIN_GAP = 2.5   # 上一题提交后，多快到达的片段视为同一长问句的续接
+_ASR_MULTI_FOLLOWUP_WAIT = 0.6  # 多片段问句在最后一段后额外等待，等后续片段进来再作答
+_ASR_STATEMENT_HOLD_SEC = 2.5   # 单条陈述片段最长挂起时间，等长问题的后续片段
+
+
+def _is_continuation_fragment(text: str) -> bool:
+    """后续片段是否像上一句的延续（连接词/口头语开头）。"""
+    return bool(_ASR_CONTINUATION_PREFIX.match((text or "").strip()))
+
+
+def _is_new_question_fragment(text: str) -> bool:
+    """片段是否以“讲一讲/说一下/介绍一下”等明确的提问引导词开头。"""
+    return bool(_ASR_NEW_QUESTION_PREFIX.match((text or "").strip()))
+
+
+def _should_join_previous_question(text: str) -> bool:
+    """判断当前片段是否应续接到上一题。
+
+    连接词开头、或长度很短的片段（多为长句中的半句）视为续接；
+    明确的新提问引导词不续接，按新题处理。
+    """
+    body = (text or "").strip()
+    if not body:
+        return False
+    if _is_new_question_fragment(body):
+        return False
+    if _is_continuation_fragment(body):
+        return True
+    return len(body) <= 20
+
+
+_ASR_CONTINUATION_PREFIX = re.compile(
+    r"^(?:并且|而且|还有|然后|另外|同时|接着|以及|就是|呃|额|这个|那个)"
+)
+
+_ASR_NEW_QUESTION_PREFIX = re.compile(
+    r"^(?:讲一讲|讲一下|讲讲|说一下|说说|聊一聊|聊一下|聊聊|介绍一下|解释一下|"
+    r"问一下|问你|再问|那我问|再说说|谈一谈|谈一下)"
+)
 
 
 def _asr_confirm_window_sec(cfg) -> float:

@@ -191,6 +191,8 @@ class AppConfig(BaseModel):
     assist_vad_min_speech_sec: float = 0.3
     # 实时辅助：问句候选组在最后一条有效追问后静默超过该秒数再确认提交
     assist_asr_confirm_window_sec: float = 0.45
+    # 实时辅助：单条完整问句的快速确认窗口（秒），越小出字越快
+    assist_asr_fast_confirm_sec: float = 1.15
     # 实时辅助：候选问句组从第一条有效追问开始的最长等待时间
     assist_asr_group_max_wait_sec: float = 1.2
     # 实时辅助：确认新问句组后是否中断仍在生成的旧 ASR 回答

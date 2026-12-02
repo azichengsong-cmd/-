@@ -6,10 +6,56 @@ import re
 from .types import Chunk, RawDoc
 
 _CODE_FENCE_RE = re.compile(r"^\s*```")
+# 题号行：``1.`` / ``2、`` / ``3)``，允许缩进。面试题库大多一题一段，
+# 以题号为边界切分能保证每块从完整题目开始，不会再出现从半句/半个单词切入的情况。
+_QA_LINE_RE = re.compile(r"^\s*\d+\s*[.、．)）]\s+")
+# 硬切时的优先断点：句末标点 / 换行。
+_HARD_CUT_RE = re.compile(r"[。！？；!?;]|\n")
+
+
+def _iter_blocks(text: str) -> list[str]:
+    """把正文切成“题块”：空行或题号行开始新块。"""
+    blocks: list[str] = []
+    buf: list[str] = []
+    for ln in text.splitlines():
+        if not ln.strip():
+            if buf:
+                blocks.append("\n".join(buf).strip())
+                buf = []
+            continue
+        if buf and _QA_LINE_RE.match(ln):
+            blocks.append("\n".join(buf).strip())
+            buf = [ln]
+            continue
+        buf.append(ln)
+    if buf:
+        blocks.append("\n".join(buf).strip())
+    return [b for b in blocks if b]
+
+
+def _hard_split(text: str, max_chars: int) -> list[str]:
+    """超长题块按句末标点优先切，实在没有标点才按字符硬切。"""
+    out: list[str] = []
+    start = 0
+    n = len(text)
+    while start < n:
+        end = min(start + max_chars, n)
+        if end < n:
+            window = text[start:end]
+            cut = -1
+            for m in _HARD_CUT_RE.finditer(window):
+                cut = m.end()
+            if cut > max_chars // 3:
+                end = start + cut
+        piece = text[start:end].strip()
+        if piece:
+            out.append(piece)
+        start = end
+    return out
 
 
 def _split_plain_text(text: str, max_chars: int) -> list[str]:
-    """按段落 / 硬切，保证每段 <= max_chars。"""
+    """按题块 / 段落打包，保证每段 <= max_chars。"""
     text = text.strip()
     if not text:
         return []
@@ -17,12 +63,8 @@ def _split_plain_text(text: str, max_chars: int) -> list[str]:
         return [text]
 
     out: list[str] = []
-    paragraphs = re.split(r"\n\s*\n", text)
     buf = ""
-    for p in paragraphs:
-        p = p.strip()
-        if not p:
-            continue
+    for p in _iter_blocks(text):
         if len(buf) + len(p) + 2 <= max_chars:
             buf = f"{buf}\n\n{p}" if buf else p
             continue
@@ -32,10 +74,7 @@ def _split_plain_text(text: str, max_chars: int) -> list[str]:
         if len(p) <= max_chars:
             buf = p
             continue
-        start = 0
-        while start < len(p):
-            out.append(p[start : start + max_chars])
-            start += max_chars
+        out.extend(_hard_split(p, max_chars))
     if buf:
         out.append(buf)
     return out
